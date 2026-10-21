@@ -1,0 +1,39 @@
+# Secrets and local configuration: never version these.
+.env
+.env.*
+*.env
+*.env.*
+.envrc
+*.pem
+*.key
+*.p12
+*.pfx
+credentials*
+secrets*
+.secrets/
+.config/
+# Runtime and personal media
+/data/
+/bin/
+/.tools/
+/tmp/
+/work/
+*.db
+*.db-*
+*.sqlite*
+*.log
+*.mp4
+*.mkv
+*.webm
+*.mov
+*.mp3
+*.wav
+# Local/editor files
+.DS_Store
+.idea/
+.vscode/
+__pycache__/
+# Superseded visual explorations remain local
+/docs/design/conceitos/02-*
+/docs/design/conceitos/03-*
+/docs/design/conceitos/04-*

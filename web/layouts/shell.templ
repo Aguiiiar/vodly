@@ -1,0 +1,36 @@
+package layouts
+
+import "github.com/Aguiiiar/vodly/web/components"
+
+templ Shell(title, active string) {
+	<!DOCTYPE html>
+	<html lang="pt-BR">
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<title>{ title + " · Vodly" }</title>
+			<meta name="color-scheme" content="dark"/>
+			<meta name="htmx-config" content='{"allowEval":false,"includeIndicatorStyles":false,"selfRequestsOnly":true}'/>
+			<link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml"/>
+			<link rel="stylesheet" href="/assets/css/app.css"/><script src="/assets/js/htmx.min.js" defer></script>
+			<script src="/assets/js/app.js" defer></script>
+		</head>
+		<body>
+			<a class="skip" href="#main">Pular para o conteúdo</a>
+			<div class="app">
+				<aside class="sidebar">
+					@components.Logo()<span class="nav-label">SEU ESTÚDIO</span>
+					<nav aria-label="Navegação principal">
+						<a href="/" class={ templ.KV("active", active == "library") }>@components.Icon("library")<span>Biblioteca</span></a>
+						<a href="/analysis" class={ templ.KV("active", active == "analysis") }>@components.Icon("analysis")<span>Análise</span><span class="soon">Em breve</span></a>
+						<a href="/jobs" class={ templ.KV("active", active == "jobs") }>@components.Icon("export")<span>Processamentos</span></a>
+					</nav>
+					<div class="sidebar-bottom"><div class="local-note"><span class="dot"></span> Seu espaço, no seu computador</div><a href="/settings" aria-label="Configurações" class={ templ.KV("active", active == "settings") }>@components.Icon("settings")<span>Configurações</span></a><div class="sidebar-footer">VODLY <span>PRIMEIRA VERSÃO</span></div></div>
+				</aside>
+				<main id="main">
+					{ children... }
+				</main>
+			</div>
+		</body>
+	</html>
+}

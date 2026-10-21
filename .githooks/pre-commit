@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+python3 scripts/check-tracked.py --staged
+if [ ! -x .tools/bin/gitleaks ]; then
+ echo "Configure a proteção local com make setup-security antes de fazer commit."
+ exit 1
+fi
+.tools/bin/gitleaks git --pre-commit --staged --redact --no-banner

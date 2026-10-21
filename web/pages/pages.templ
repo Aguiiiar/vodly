@@ -1,0 +1,185 @@
+package pages
+
+import (
+	"fmt"
+	"github.com/Aguiiiar/vodly/internal/domain"
+	"github.com/Aguiiiar/vodly/web/components"
+	"github.com/Aguiiiar/vodly/web/layouts"
+)
+
+func route(id string) string { return "/videos/" + id }
+func activeJobs(jobs []domain.Job) int {
+	n := 0
+	for _, j := range jobs {
+		if j.Status == "running" || j.Status == "queued" {
+			n++
+		}
+	}
+	return n
+}
+func countKind(jobs []domain.Job, kind string) int {
+	n := 0
+	for _, j := range jobs {
+		if j.Kind == kind {
+			n++
+		}
+	}
+	return n
+}
+
+templ Heading(eyebrow, title, subtitle string) {
+	<div><p class="eyebrow">{ eyebrow }</p><h1>{ title }</h1><p class="subtitle">{ subtitle }</p></div>
+}
+
+templ Notice(message string) {
+	<div class="notice error" role="alert">{ message }</div>
+}
+
+templ Error(message string) {
+	@layouts.Shell("Algo não saiu como esperado", "") {
+		@Heading("VAMOS TENTAR DE NOVO", "Algo não saiu como esperado", message) @components.Link("Voltar à biblioteca", "/", components.Secondary)
+	}
+}
+
+templ Library(videos []domain.Video, jobs []domain.Job, q, source string) {
+	@layouts.Shell("Biblioteca", "library") {
+		<header class="page-header">@Heading("SEU ESPAÇO DE CRIAÇÃO", "Sua biblioteca", "Grandes histórias começam com um bom momento.") @components.Link("+ Importar vídeo", "/import", components.Primary)</header>
+		<form class="toolbar" action="/" method="get" hx-get="/" hx-target="#library-content" hx-push-url="true"><label class="search">@components.Icon("search")<span class="sr-only">Buscar vídeos</span><input name="q" type="search" placeholder="Buscar vídeos na biblioteca…" value={ q }/></label><label><span class="sr-only">Plataforma</span><select name="source"><option value="">Todas as plataformas</option><option value="YouTube" selected?={ source=="YouTube" }>YouTube</option><option value="Twitch" selected?={ source=="Twitch" }>Twitch</option><option value="Arquivo local" selected?={ source=="Arquivo local" }>Arquivo local</option></select></label>@components.Button("Filtrar", components.Secondary)</form>
+		<div id="library-content">@LibraryContent(videos, jobs, q, source)</div>
+	}
+}
+
+templ LibraryContent(videos []domain.Video, jobs []domain.Job, q, source string) {
+	<div class="section-top"><span>{ fmt.Sprintf("%d vídeos",len(videos)) }</span><span>Seu acervo, em um só lugar</span></div>
+	if activeJobs(jobs)>0 {
+		<a class="notice processing" href="/jobs">{ fmt.Sprintf("%d processamento(s) em andamento. Acompanhar →",activeJobs(jobs)) }</a>
+	}
+	if len(videos)==0 {
+		if q!=""||source!="" {
+			@components.Empty("Nenhum vídeo encontrado", "Experimente outro título ou remova os filtros.", "Limpar filtros", "/")
+		} else {
+			@components.Empty("Seu próximo corte começa aqui", "Importe um vídeo do YouTube, um VOD da Twitch ou um arquivo do seu computador.", "Importar primeiro vídeo", "/import")
+			<div class="start-notes"><div><span>01</span><h3>Traga sua história</h3><p>Reúna seus vídeos na biblioteca.</p></div><div><span>02</span><h3>Encontre o momento</h3><p>Selecione o início e o fim no editor.</p></div><div><span>03</span><h3>Dê um novo formato</h3><p>Exporte seu corte em MP4.</p></div></div>
+		}
+	} else {
+		<div class="video-grid">
+			for _,v:=range videos {
+				<a class="video-card" href={ templ.SafeURL(route(v.ID)) }><div class="cover"><img src={ route(v.ID) + "/cover" } alt="" loading="lazy"/><span class="duration">{ domain.Time(v.Duration) }</span><span class="play">▶</span></div><h2>{ v.Title }</h2><div class="card-meta"><span class={ "source " + v.Source }>{ v.Source }</span><span>{ v.Created[:10] }</span></div></a>
+			}
+		</div>
+	}
+}
+
+templ Import(message string) {
+	@layouts.Shell("Importar vídeo", "library") {
+		<a class="back" href="/">← Biblioteca</a>
+		<header class="page-header">@Heading("UM NOVO PONTO DE PARTIDA", "Importar vídeo", "Escolha de onde vem a sua próxima história.")</header>
+		<div id="notice" aria-live="polite">
+			if message!="" {
+				@Notice(message)
+			}
+		</div>
+		<div class="import-grid">
+			<section class="panel"><div class="panel-heading"><span class="step">01</span><h2>Um link, muitos momentos</h2></div><p class="muted">Vídeos públicos do YouTube e VODs da Twitch.</p><form action="/import/url" method="post" hx-post="/import/url" hx-target="#notice" hx-disabled-elt="find button"><label for="url">Link do vídeo</label><input id="url" type="url" name="url" placeholder="https://www.youtube.com/watch?v=…" required/><p class="field-help">O vídeo será baixado e preparado para edição na sua biblioteca.</p>@components.Button("Iniciar importação →", components.Primary)<span class="htmx-indicator" role="status">Adicionando à fila…</span></form></section>
+			<section class="panel"><div class="panel-heading"><span class="step">02</span><h2>Direto do seu computador</h2></div><p class="muted">Um arquivo que você já tem, pronto para uma nova versão.</p><form action="/import/file" method="post" enctype="multipart/form-data" hx-post="/import/file" hx-encoding="multipart/form-data" hx-target="#notice" hx-disabled-elt="find button"><label for="video" class="upload-area">@components.Icon("export")<strong>Escolha seu vídeo</strong><span>MP4, MOV, MKV ou WebM · até 512 MB</span><input id="video" name="video" type="file" accept=".mp4,.mov,.mkv,.webm" required/></label>@components.Button("Enviar para a biblioteca", components.Secondary)<span class="htmx-indicator" role="status">Enviando arquivo…</span></form></section>
+		</div>
+		<div class="privacy-note">@components.Icon("settings")<p><strong>O controle é seu.</strong> Seus arquivos ficam neste computador. A importação não envia conteúdo a provedores de IA.</p></div>
+		<p class="footnote">Kick e captura de lives estão previstas para as próximas etapas.</p>
+	}
+}
+
+templ Editor(v domain.Video) {
+	@layouts.Shell("Editor de cortes", "library") {
+		<a class="back" href="/">Biblioteca / { v.Title }</a>
+		<header class="page-header">@Heading("CADA SEGUNDO CONTA", "Editor de cortes", "Encontre o trecho. Ajuste o formato. Crie algo novo.")<span class="pill">{ v.Source }</span></header>
+		<div id="notice" aria-live="polite"></div>
+		<div class="editor-grid">
+			<section class="preview-panel"><video id="player" controls preload="metadata" src={ route(v.ID) + "/media" } poster={ route(v.ID) + "/cover" }></video><div class="player-caption"><strong>{ v.Title }</strong><span>{ domain.Time(v.Duration) }</span></div><div class="timeline"><div class="timeline-heading"><span>SELEÇÃO DO CORTE</span><output id="selection-summary">{ domain.Time(0)+" — "+domain.Time(v.Duration) }</output></div><label for="seek" class="sr-only">Posição do vídeo</label><input type="range" id="seek" min="0" max={ domain.Seconds(v.Duration) } step="0.001" value="0"/><div class="timeline-labels"><span>00:00</span><span>{ domain.Time(v.Duration) }</span></div><div class="player-actions"><button type="button" class="button secondary" id="mark-start">Marcar início</button><button type="button" class="button secondary" id="mark-end">Marcar fim</button><button type="button" class="button ghost" id="preview-clip">▶ Reproduzir trecho</button></div></div><div class="notice"><strong>Um corte de cada vez.</strong> As exportações ficam salvas no histórico de processamentos.</div></section>
+			<aside class="panel inspector"><h2>Seu corte</h2><p class="muted">Ajuste os detalhes antes de exportar.</p><form id="clip-form" action={ route(v.ID) + "/export" } method="post" hx-post={ route(v.ID) + "/export" } hx-target="#notice" hx-disabled-elt="find button"><fieldset><legend>Formato de saída</legend><div class="format-options"><label><input type="radio" name="format" value="original" checked/><span><i class="ratio horizontal"></i>Original</span></label><label><input type="radio" name="format" value="vertical"/><span><i class="ratio vertical"></i>9:16</span></label><label><input type="radio" name="format" value="square"/><span><i class="ratio square"></i>1:1</span></label></div></fieldset><p class="field-help">9:16 e 1:1 usam recorte central. Confira o enquadramento no arquivo exportado.</p><div class="time-fields"><label>Início (segundos)<input type="number" id="start" name="start" min="0" max={ domain.Seconds(v.Duration) } step="0.001" value="0" required/></label><label>Fim (segundos)<input type="number" id="end" name="end" min="0.001" max={ domain.Seconds(v.Duration) } step="0.001" value={ domain.Seconds(v.Duration) } required/></label></div><div class="export-details"><span>Arquivo</span><strong>MP4 · H.264</strong></div>@components.Button("Exportar corte →", components.Primary)<span class="htmx-indicator">Criando exportação…</span></form><div class="inspector-note"><h3>Um olhar a mais, em breve</h3><p>Transcrição e sugestões de IA serão integradas em uma próxima etapa. Você já pode selecionar e exportar cortes manualmente.</p></div></aside>
+		</div>
+	}
+}
+
+templ Jobs(jobs []domain.Job) {
+	@layouts.Shell("Processamentos", "jobs") {
+		<header class="page-header">@Heading("DO PRIMEIRO FRAME AO ARQUIVO FINAL", "Processamentos", "Acompanhe importações e exportações, sem perder o histórico.")@components.Link("+ Importar vídeo", "/import", components.Primary)</header>
+		<div id="notice" aria-live="polite"></div>
+		<div id="jobs" hx-get="/jobs/fragment" hx-trigger="every 3s" hx-swap="innerHTML">@JobList(jobs)</div>
+	}
+}
+
+templ JobList(jobs []domain.Job) {
+	<div class="job-stats"><div><strong>{ fmt.Sprint(activeJobs(jobs)) }</strong><span>Em andamento</span></div><div><strong>{ fmt.Sprint(countKind(jobs,"import")) }</strong><span>Importações</span></div><div><strong>{ fmt.Sprint(countKind(jobs,"export")) }</strong><span>Exportações</span></div></div>
+	if len(jobs)==0 {
+		@components.Empty("Tudo pronto para começar", "Seus vídeos e cortes passam por aqui antes de ficarem prontos.", "Importar um vídeo", "/import")
+	} else {
+		<div class="job-list">
+			for _,j:=range jobs {
+				<article class="job-row">
+					<div class="job-icon">@components.Icon("export")</div>
+					<div class="job-info">
+						<h2>{ j.Title }</h2>
+						<p>
+							if j.Kind=="export" {
+								<span>Exportação · MP4 · { domain.Time(j.End-j.Start) }</span>
+							} else {
+								<span>Importação de vídeo</span>
+							}
+						</p>
+						if j.Error!="" {
+							<p class="error-text">{ j.Error }</p>
+						}
+						if j.Status=="running" {
+							<progress max="100" value={ fmt.Sprint(j.Progress) } aria-label="Progresso"></progress><small>{ fmt.Sprintf("%d%% · Preparando mídia",j.Progress) }</small>
+						}
+					</div><span class={ "status " + j.Status }>{ domain.Label(j.Status) }</span>
+					<div class="job-actions">
+						if j.Status=="running"||j.Status=="queued" {
+							<form method="post" action={ "/jobs/" + j.ID + "/cancel" } hx-post={ "/jobs/" + j.ID + "/cancel" } hx-target="#notice">@components.Button("Cancelar", components.Secondary)</form>
+						}
+						if j.Status=="failed"||j.Status=="cancelled" {
+							<form method="post" action={ "/jobs/" + j.ID + "/retry" } hx-post={ "/jobs/" + j.ID + "/retry" } hx-target="#notice">@components.Button("Tentar novamente", components.Secondary)</form>
+						}
+						if j.Status=="completed" {
+							if j.Kind=="export" {
+								@components.Link("↓ Baixar MP4", "/jobs/"+j.ID+"/download", components.Primary)
+							} else {
+								@components.Link("Abrir no editor", route(j.ID), components.Secondary)
+							}
+						}
+					</div>
+				</article>
+			}
+		</div>
+	}
+}
+
+templ Analysis() {
+	@layouts.Shell("Análise inteligente", "analysis") {
+		<header class="page-header">@Heading("UM NOVO OLHAR SOBRE SEU CONTEÚDO", "Análise inteligente", "Mais contexto para encontrar os momentos que importam.")<span class="pill">Em desenvolvimento</span></header>
+		<section class="panel roadmap-panel"><span class="large-icon">@components.Icon("analysis")</span><h2>Primeiro, uma boa base.<br/>Depois, novas perspectivas.</h2><p>A análise por IA ainda não está conectada. A proposta é transcrever o vídeo, localizar candidatos a cortes e revisar o contexto antes de sugerir títulos.</p><div class="start-notes"><div><span>01</span><h3>Transcrição</h3><p>Transformar a conversa em texto.</p></div><div><span>02</span><h3>Momentos candidatos</h3><p>Localizar trechos que merecem atenção.</p></div><div><span>03</span><h3>Revisão de contexto</h3><p>Avaliar o que vem antes e depois.</p></div></div>@components.Link("Explorar minha biblioteca", "/", components.Primary)</section>
+	}
+}
+
+templ Settings(tools []domain.Tool) {
+	@layouts.Shell("Configurações", "settings") {
+		<header class="page-header">@Heading("SEU ESTÚDIO, DO SEU JEITO", "Configurações", "Disponibilidade das ferramentas e próximos passos.")</header>
+		<section class="panel">
+			<h2>Ferramentas de mídia</h2>
+			<p class="muted">O diagnóstico reflete os programas disponíveis neste computador.</p>
+			<div class="tool-list">
+				for _,t:=range tools {
+					<div>
+						<span><strong>{ t.Name }</strong><small>{ t.Purpose }</small></span>
+						if t.Available {
+							<span class="status completed">Disponível</span>
+						} else {
+							<span class="status queued">Não instalado</span>
+						}
+					</div>
+				}
+			</div>
+		</section>
+		<section class="panel security-panel"><h2>Credenciais de IA</h2><p>Integração ainda não configurada. A arquitetura prevista usa o cofre de credenciais do sistema operacional. As chaves não serão armazenadas no banco de vídeos, no navegador ou no repositório.</p><span class="pill">Nenhuma credencial solicitada nesta versão</span></section>
+	}
+}
