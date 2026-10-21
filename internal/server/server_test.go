@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -95,5 +97,27 @@ func TestInvalidClipDoesNotQueueWorkAndValidClipRedirects(t *testing.T) {
 	jobs, _ = db.Jobs()
 	if len(jobs) != 1 || jobs[0].Start != 1 || jobs[0].End != 3 {
 		t.Fatal("valid export not persisted")
+	}
+}
+
+func TestDefaultClipEndDoesNotRoundPastVideoDuration(t *testing.T) {
+	db, h := testApp(t)
+	duration := 4.1236
+	if err := db.AddVideo(domain.Video{ID: "fractional", Title: "Fractional duration", Source: "Arquivo local", Path: "media/fractional/video.mp4", Duration: duration}); err != nil {
+		t.Fatal(err)
+	}
+	w := request(h, "GET", "/videos/fractional", "", nil)
+	match := regexp.MustCompile(`id="end"[^>]*value="([^"]+)"`).FindStringSubmatch(w.Body.String())
+	if len(match) != 2 {
+		t.Fatal("default end field missing")
+	}
+	end, err := strconv.ParseFloat(match[1], 64)
+	if err != nil || end > duration || duration-end >= 0.001 {
+		t.Fatal("default interval falls outside media duration")
+	}
+	body := url.Values{"start": {"0"}, "end": {match[1]}, "format": {"original"}}.Encode()
+	w = request(h, "POST", "/videos/fractional/export", body, map[string]string{"HX-Request": "true"})
+	if w.Header().Get("HX-Redirect") != "/jobs" {
+		t.Fatal("default full-video interval could not be exported")
 	}
 }

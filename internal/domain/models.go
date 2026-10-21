@@ -23,6 +23,9 @@ type Tool struct {
 }
 
 func Seconds(v float64) string { return fmt.Sprintf("%.3f", v) }
+
+// ClipEnd never rounds the editable limit past the actual media duration.
+func ClipEnd(v float64) string { return fmt.Sprintf("%.3f", math.Floor(v*1000)/1000) }
 func Time(v float64) string    { s := int(v); return fmt.Sprintf("%02d:%02d:%02d", s/3600, s/60%60, s%60) }
 func ValidateClip(start, end, duration float64) error {
 	if duration <= 0 || math.IsNaN(duration) || math.IsInf(duration, 0) || math.IsNaN(start) || math.IsNaN(end) || math.IsInf(start, 0) || math.IsInf(end, 0) || start < 0 || end <= start || end > duration {
