@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -23,6 +24,23 @@ func main() {
 	}
 }
 func run() error {
+	// Project-local media tools take priority without changing the user's global PATH.
+	wd, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+	paths := []string{}
+	for _, relative := range []string{".tools/ffmpeg", ".tools/media/bin"} {
+		p := filepath.Join(wd, relative)
+		if st, e := os.Stat(p); e == nil && st.IsDir() {
+			paths = append(paths, p)
+		}
+	}
+	paths = append(paths, os.Getenv("PATH"))
+	if err = os.Setenv("PATH", strings.Join(paths, string(os.PathListSeparator))); err != nil {
+		return err
+	}
+
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
 	dir := os.Getenv("VODLY_DATA")
 	if dir == "" {

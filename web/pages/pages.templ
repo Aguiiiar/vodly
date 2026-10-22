@@ -103,8 +103,9 @@ templ Editor(v domain.Video) {
 templ Jobs(jobs []domain.Job) {
 	@layouts.Shell("Processamentos", "jobs") {
 		<header class="page-header">@Heading("DO PRIMEIRO FRAME AO ARQUIVO FINAL", "Processamentos", "Acompanhe importações e exportações, sem perder o histórico.")@components.Link("+ Importar vídeo", "/import", components.Primary)</header>
+		<p class="processing-note">A página atualiza automaticamente. Você pode fechar a aba; mantenha o aplicativo em execução para continuar os downloads.</p>
 		<div id="notice" aria-live="polite"></div>
-		<div id="jobs" hx-get="/jobs/fragment" hx-trigger="every 3s" hx-swap="innerHTML">@JobList(jobs)</div>
+		<div id="jobs" hx-get="/jobs/fragment" hx-trigger="every 2s" hx-swap="innerHTML">@JobList(jobs)</div>
 	}
 }
 
@@ -115,24 +116,57 @@ templ JobList(jobs []domain.Job) {
 	} else {
 		<div class="job-list">
 			for _,j:=range jobs {
-				<article class="job-row">
+				<article class="job-row" aria-label={ "Processamento: " + j.Title }>
 					<div class="job-icon">@components.Icon("export")</div>
 					<div class="job-info">
-						<h2>{ j.Title }</h2>
-						<p>
-							if j.Kind=="export" {
-								<span>Exportação · MP4 · { domain.Time(j.End-j.Start) }</span>
-							} else {
-								<span>Importação de vídeo</span>
+						<div class="job-title-line"><h2>{ j.Title }</h2><span class={ "status " + j.Status }>{ domain.Label(j.Status) }</span></div>
+						<p>{ jobType(j) }</p>
+						if j.Kind=="import"&&j.URL!="" {
+							<ol class="job-steps" aria-label="Etapas da importação">
+								for i,label:=range []string{
+"Consultar vídeo","Baixar mídia","Preparar MP4","Pronto para editar"} {
+									<li class={ templ.KV("done",phase(j)>i+1||j.Status=="completed"),templ.KV("current",phase(j)==i+1&&j.Status=="running") }><span>{ fmt.Sprintf("%02d",i+1) }</span>{ label }</li>
+								}
+							</ol>
+						}
+						<div class="job-progress-heading">
+							<strong>{ stageLabel(j) }</strong>
+							if j.Status=="running" {
+								<span>{ percentLabel(j) }</span>
 							}
-						</p>
-						if j.Error!="" {
-							<p class="error-text">{ j.Error }</p>
+						</div>
+						if j.Status=="running" {
+							if j.ProgressKnown {
+								<progress max="100" value={ fmt.Sprint(j.Progress) } aria-label={ stageLabel(j) }></progress>
+							} else {
+								<progress max="100" aria-label={ stageLabel(j) + " — progresso ainda não informado" }></progress>
+							}
+						}
+						if j.Stage=="downloading"||j.Downloaded>0 {
+							<div class="download-metrics">
+								<span><small>TRANSFERIDO</small><strong>{ transferred(j) }</strong></span>
+								if j.Status=="running"&&j.Stage=="downloading" {
+									<span><small>VELOCIDADE</small><strong>{ speedLabel(j.Speed) }</strong></span>
+									<span><small>TEMPO RESTANTE</small><strong>{ etaLabel(j.ETA) }</strong></span>
+								}
+								<span><small>TEMPO DECORRIDO</small><strong>{ elapsedLabel(j) }</strong></span>
+							</div>
 						}
 						if j.Status=="running" {
-							<progress max="100" value={ fmt.Sprint(j.Progress) } aria-label="Progresso"></progress><small>{ fmt.Sprintf("%d%% · Preparando mídia",j.Progress) }</small>
+							<p class="job-update">
+								{ updateLabel(j) }
+								if j.Fragments>0&&j.Stage=="downloading" {
+									<span>· Fragmentos { fmt.Sprint(j.Fragment) } de { fmt.Sprint(j.Fragments) }</span>
+								}
+							</p>
 						}
-					</div><span class={ "status " + j.Status }>{ domain.Label(j.Status) }</span>
+						if j.Error!="" {
+							<p class="error-text" role="status">{ j.Error }</p>
+						}
+						if (j.Status=="failed"||j.Status=="cancelled")&&j.Downloaded>0 {
+							<p class="field-help">Os fragmentos parciais disponíveis serão reaproveitados ao tentar novamente.</p>
+						}
+					</div>
 					<div class="job-actions">
 						if j.Status=="running"||j.Status=="queued" {
 							<form method="post" action={ "/jobs/" + j.ID + "/cancel" } hx-post={ "/jobs/" + j.ID + "/cancel" } hx-target="#notice">@components.Button("Cancelar", components.Secondary)</form>

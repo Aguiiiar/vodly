@@ -1,10 +1,10 @@
-.PHONY: dev generate build test check setup-media setup-security hooks security
+.PHONY: start stop setup-ffmpeg dev generate build test check setup-media setup-security hooks security
 
 generate:
 	go tool templ generate
 
 dev: generate
-	PATH="$(CURDIR)/.tools/media/bin:$$PATH" go run ./cmd/vodly
+	PATH="$(CURDIR)/.tools/ffmpeg:$(CURDIR)/.tools/media/bin:$$PATH" go run ./cmd/vodly
 
 build: generate
 	go build -trimpath -o bin/vodly ./cmd/vodly
@@ -14,7 +14,7 @@ test:
 
 check: generate
 	go vet ./...
-	go test -race ./...
+	PATH="$(CURDIR)/.tools/ffmpeg:$(CURDIR)/.tools/media/bin:$$PATH" go test -race ./...
 	python3 -m unittest discover -s scripts -p "test_*.py"
 
 setup-media:
@@ -30,3 +30,12 @@ hooks:
 security:
 	python3 scripts/check-tracked.py
 	.tools/bin/gitleaks git --redact --no-banner
+
+setup-ffmpeg:
+	sh scripts/setup-ffmpeg.sh
+
+start: build
+	python3 scripts/background.py start
+
+stop:
+	python3 scripts/background.py stop

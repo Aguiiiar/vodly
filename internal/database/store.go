@@ -27,10 +27,34 @@ func Open(dir string) (*Store, error) {
 			return nil, err
 		}
 	}
+	var version int
+	if err = db.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
+		db.Close()
+		return nil, err
+	}
+	if version < 2 {
+		tx, e := db.Begin()
+		if e != nil {
+			db.Close()
+			return nil, e
+		}
+		if _, e = tx.Exec(migrations.JobProgress); e == nil {
+			_, e = tx.Exec("PRAGMA user_version=2")
+		}
+		if e == nil {
+			e = tx.Commit()
+		} else {
+			tx.Rollback()
+		}
+		if e != nil {
+			db.Close()
+			return nil, e
+		}
+	}
 	return &Store{db}, nil
 }
 func (s *Store) Recover() error {
-	_, err := s.Exec("UPDATE jobs SET status='failed',error='Processamento interrompido. Tente novamente para reiniciar.',progress=0 WHERE status='running'")
+	_, err := s.Exec("UPDATE jobs SET status='failed',error='Processamento interrompido. Tente novamente para reiniciar.',updated=CURRENT_TIMESTAMP WHERE status='running'")
 	return err
 }
 func (s *Store) Videos(query, source string) ([]domain.Video, error) {
@@ -59,11 +83,11 @@ func (s *Store) AddVideo(v domain.Video) error {
 	return err
 }
 
-const jobColumns = "id,video_id,kind,title,status,error,url,format,start,end,progress,created"
+const jobColumns = "id,video_id,kind,title,status,error,url,format,start,end,progress,created,stage,progress_known,downloaded_bytes,total_bytes,total_estimated,speed,eta_seconds,fragment,fragments,started,updated,prepare_mode"
 
 func scanJob(row interface{ Scan(...any) error }) (domain.Job, error) {
 	var j domain.Job
-	err := row.Scan(&j.ID, &j.VideoID, &j.Kind, &j.Title, &j.Status, &j.Error, &j.URL, &j.Format, &j.Start, &j.End, &j.Progress, &j.Created)
+	err := row.Scan(&j.ID, &j.VideoID, &j.Kind, &j.Title, &j.Status, &j.Error, &j.URL, &j.Format, &j.Start, &j.End, &j.Progress, &j.Created, &j.Stage, &j.ProgressKnown, &j.Downloaded, &j.Total, &j.TotalEstimated, &j.Speed, &j.ETA, &j.Fragment, &j.Fragments, &j.Started, &j.Updated, &j.PrepareMode)
 	return j, err
 }
 func (s *Store) Jobs() (out []domain.Job, err error) {
@@ -99,7 +123,7 @@ func (s *Store) AddJob(j domain.Job) error {
 	return nil
 }
 func (s *Store) Claim() (domain.Job, error) {
-	return scanJob(s.QueryRow("UPDATE jobs SET status='running',error='' WHERE id=(SELECT id FROM jobs WHERE status='queued' ORDER BY created,id LIMIT 1) AND status='queued' RETURNING " + jobColumns))
+	return scanJob(s.QueryRow("UPDATE jobs SET status='running',error='',stage=CASE WHEN kind='export' THEN 'exporting' WHEN url='' THEN 'verifying' ELSE 'consulting' END,started=CURRENT_TIMESTAMP,updated=CURRENT_TIMESTAMP,progress=0,progress_known=0,downloaded_bytes=0,total_bytes=0,speed=0,eta_seconds=-1 WHERE id=(SELECT id FROM jobs WHERE status='queued' ORDER BY created,id LIMIT 1) AND status='queued' RETURNING " + jobColumns))
 }
 
 // State transitions use compare-and-swap so a cancelled job cannot become completed.
@@ -113,7 +137,7 @@ func (s *Store) Transition(id, from, to, msg string) error {
 	if !allowed[from][to] {
 		return fmt.Errorf("Transição de processamento inválida.")
 	}
-	r, err := s.Exec("UPDATE jobs SET status=?,error=?,progress=CASE WHEN ?='queued' THEN 0 ELSE progress END WHERE id=? AND status=?", to, msg, to, id, from)
+	r, err := s.Exec("UPDATE jobs SET status=?,error=?,progress=CASE WHEN ?='queued' THEN 0 ELSE progress END,updated=CURRENT_TIMESTAMP WHERE id=? AND status=?", to, msg, to, id, from)
 	if err != nil {
 		return err
 	}
@@ -134,7 +158,7 @@ func (s *Store) Complete(id string, v *domain.Video) error {
 		return err
 	}
 	defer tx.Rollback()
-	r, err := tx.Exec("UPDATE jobs SET status='completed',progress=100,error='' WHERE id=? AND status='running'", id)
+	r, err := tx.Exec("UPDATE jobs SET status='completed',stage='completed',progress=100,progress_known=1,error='',updated=CURRENT_TIMESTAMP WHERE id=? AND status='running'", id)
 	if err != nil {
 		return err
 	}
@@ -151,4 +175,20 @@ func (s *Store) Complete(id string, v *domain.Video) error {
 		}
 	}
 	return tx.Commit()
+}
+
+func (s *Store) Report(id string, p domain.JobProgress) error {
+	_, err := s.Exec(`UPDATE jobs SET stage=?,progress=?,progress_known=?,
+ title=CASE WHEN ?='' THEN title ELSE ? END,
+ downloaded_bytes=CASE WHEN ?='downloading' THEN ? ELSE downloaded_bytes END,
+ total_bytes=CASE WHEN ?='downloading' THEN ? ELSE total_bytes END,
+ total_estimated=CASE WHEN ?='downloading' THEN ? ELSE total_estimated END,
+ speed=?,eta_seconds=?,fragment=CASE WHEN ?='downloading' THEN ? ELSE fragment END,
+ fragments=CASE WHEN ?='downloading' THEN ? ELSE fragments END,
+ prepare_mode=CASE WHEN ?='' THEN prepare_mode ELSE ? END,
+ updated=CURRENT_TIMESTAMP WHERE id=? AND status='running'`,
+		p.Stage, max(0, min(100, p.Progress)), p.ProgressKnown, p.Title, p.Title,
+		p.Stage, p.Downloaded, p.Stage, p.Total, p.Stage, p.TotalEstimated, p.Speed, p.ETA,
+		p.Stage, p.Fragment, p.Stage, p.Fragments, p.PrepareMode, p.PrepareMode, id)
+	return err
 }

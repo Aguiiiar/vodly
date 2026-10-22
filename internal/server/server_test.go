@@ -121,3 +121,27 @@ func TestDefaultClipEndDoesNotRoundPastVideoDuration(t *testing.T) {
 		t.Fatal("default full-video interval could not be exported")
 	}
 }
+
+func TestJobFragmentShowsDownloadMetricsWithoutInventingPercentage(t *testing.T) {
+	db, h := testApp(t)
+	db.AddJob(domain.Job{ID: "download", Kind: "import", Title: "Video", URL: "https://www.twitch.tv/videos/123"})
+	db.Claim()
+	p := domain.JobProgress{Stage: "downloading", Downloaded: 1048576, Total: 2097152, Speed: 524288, ETA: 2, Progress: 50, ProgressKnown: true}
+	db.Report("download", p)
+	w := request(h, "GET", "/jobs/fragment", "", nil)
+	html := w.Body.String()
+	for _, want := range []string{"Baixando mídia", "1.0 MB de 2.0 MB", "512.0 KB/s", "50% desta etapa"} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("missing visible metric: %s", want)
+		}
+	}
+	p.Total = 0
+	p.ProgressKnown = false
+	p.ETA = -1
+	db.Report("download", p)
+	w = request(h, "GET", "/jobs/fragment", "", nil)
+	html = w.Body.String()
+	if strings.Contains(html, "50% desta etapa") || !strings.Contains(html, "progresso ainda não informado") {
+		t.Fatal("unknown progress presented as a numeric percentage")
+	}
+}

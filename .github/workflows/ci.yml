@@ -16,7 +16,9 @@ jobs:
         with:
           go-version-file: go.mod
       - name: Install media tools for integration tests
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg python3-venv
+      - name: Install pinned downloader for real HLS integration
+        run: make setup-media
       - name: Check code and media behavior
         run: make check
       - name: Verify generated templates are committed

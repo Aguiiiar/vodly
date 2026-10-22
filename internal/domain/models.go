@@ -16,6 +16,11 @@ type Job struct {
 	ID, VideoID, Kind, Title, Status, Error, URL, Format, Created string
 	Start, End                                                    float64
 	Progress                                                      int
+	Stage, Started, Updated, PrepareMode                          string
+	ProgressKnown, TotalEstimated                                 bool
+	Downloaded, Total, ETA                                        int64
+	Speed                                                         float64
+	Fragment, Fragments                                           int
 }
 type Tool struct {
 	Name, Purpose string
@@ -82,4 +87,14 @@ func Label(status string) string {
 		return "Cancelado"
 	}
 	return status
+}
+
+// JobProgress contains only normalized metrics; raw subprocess output is never persisted.
+type JobProgress struct {
+	Stage, Title, PrepareMode     string
+	Progress                      int
+	ProgressKnown, TotalEstimated bool
+	Downloaded, Total, ETA        int64
+	Speed                         float64
+	Fragment, Fragments           int
 }

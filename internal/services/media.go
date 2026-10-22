@@ -35,30 +35,60 @@ func Tools() []domain.Tool {
 	}
 	return out
 }
+
+type MediaInfo struct {
+	Duration          float64
+	BrowserCompatible bool
+}
+
 func Probe(ctx context.Context, path string) (float64, error) {
-	b, err := Command(ctx, "ffprobe", "-v", "error", "-protocol_whitelist", "file,pipe", "-show_entries", "format=duration:stream=codec_type", "-of", "json", path).Output()
+	info, err := Inspect(ctx, path)
+	return info.Duration, err
+}
+
+func Inspect(ctx context.Context, path string) (MediaInfo, error) {
+	b, err := Command(ctx, "ffprobe", "-v", "error", "-protocol_whitelist", "file,pipe", "-show_entries", "format=duration:stream=codec_type,codec_name,pix_fmt", "-of", "json", path).Output()
 	if err != nil {
-		return 0, fmt.Errorf("Não foi possível ler o vídeo. Confira o arquivo e a instalação do FFprobe.")
+		return MediaInfo{}, fmt.Errorf("Não foi possível ler o vídeo. Confira o arquivo e a instalação do FFprobe.")
 	}
 	var p struct {
 		Format  struct{ Duration string }
 		Streams []struct {
-			CodecType string `json:"codec_type"`
+			CodecType   string `json:"codec_type"`
+			CodecName   string `json:"codec_name"`
+			PixelFormat string `json:"pix_fmt"`
 		}
 	}
 	if json.Unmarshal(b, &p) != nil {
-		return 0, fmt.Errorf("Metadados de vídeo inválidos.")
+		return MediaInfo{}, fmt.Errorf("Metadados de vídeo inválidos.")
 	}
-	d, e := strconv.ParseFloat(p.Format.Duration, 64)
-	hasVideo := false
-	for _, s := range p.Streams {
-		hasVideo = hasVideo || s.CodecType == "video"
+	d, err := strconv.ParseFloat(p.Format.Duration, 64)
+	hasVideo, compatible := false, true
+	for _, stream := range p.Streams {
+		if stream.CodecType == "video" && !hasVideo {
+			hasVideo = true
+			compatible = compatible && stream.CodecName == "h264" && stream.PixelFormat == "yuv420p"
+		}
+		if stream.CodecType == "audio" {
+			compatible = compatible && stream.CodecName == "aac"
+		}
 	}
-	if e != nil || d <= 0 || math.IsNaN(d) || math.IsInf(d, 0) || !hasVideo {
-		return 0, fmt.Errorf("O arquivo precisa conter um vídeo com duração válida.")
+	if err != nil || d <= 0 || math.IsNaN(d) || math.IsInf(d, 0) || !hasVideo {
+		return MediaInfo{}, fmt.Errorf("O arquivo precisa conter um vídeo com duração válida.")
 	}
-	return d, nil
+	return MediaInfo{Duration: d, BrowserCompatible: compatible}, nil
 }
+
+// Compatible H.264/AAC media only needs a new MP4 container; avoid hours of
+// unnecessary re-encoding for long VODs and preserve the original image quality.
+func Prepare(ctx context.Context, path, out string, info MediaInfo, progress func(int)) error {
+	if !info.BrowserCompatible {
+		return Export(ctx, path, out, "original", 0, info.Duration, progress)
+	}
+	args := []string{"-nostdin", "-v", "error", "-y", "-protocol_whitelist", "file,pipe", "-i", path, "-map", "0:v:0", "-map", "0:a?", "-c", "copy", "-movflags", "+faststart", "-progress", "pipe:1", out}
+	return runFFmpeg(ctx, args, info.Duration, progress)
+}
+
 func Thumbnail(ctx context.Context, path, out string) error {
 	return Command(ctx, "ffmpeg", "-nostdin", "-v", "error", "-y", "-protocol_whitelist", "file,pipe", "-i", path, "-frames:v", "1", "-vf", "scale=640:-2", out).Run()
 }
@@ -72,6 +102,10 @@ func Export(ctx context.Context, path, out, format string, start, end float64, p
 		filter = "scale=1080:1080:force_original_aspect_ratio=increase,crop=1080:1080"
 	}
 	args = append(args, "-vf", filter, "-c:v", "libx264", "-preset", "fast", "-crf", "22", "-pix_fmt", "yuv420p", "-c:a", "aac", "-movflags", "+faststart", "-progress", "pipe:1", out)
+	return runFFmpeg(ctx, args, end-start, progress)
+}
+
+func runFFmpeg(ctx context.Context, args []string, duration float64, progress func(int)) error {
 	cmd := Command(ctx, "ffmpeg", args...)
 	pipe, e := cmd.StdoutPipe()
 	if e != nil {
@@ -91,7 +125,7 @@ func Export(ctx context.Context, path, out, format string, start, end float64, p
 		for _, line := range lines[:len(lines)-1] {
 			if strings.HasPrefix(line, "out_time_us=") {
 				us, _ := strconv.ParseFloat(strings.TrimPrefix(line, "out_time_us="), 64)
-				progress(min(99, int(us/1e6/(end-start)*100)))
+				progress(min(99, int(us/1e6/duration*100)))
 			}
 		}
 		if e != nil {
@@ -99,7 +133,7 @@ func Export(ctx context.Context, path, out, format string, start, end float64, p
 		}
 	}
 	if e = cmd.Wait(); e != nil {
-		return fmt.Errorf("Não foi possível exportar o corte. Confira o arquivo de origem e tente novamente.")
+		return fmt.Errorf("Não foi possível processar o vídeo com FFmpeg. Confira as ferramentas em Configurações e tente novamente.")
 	}
 	return nil
 }

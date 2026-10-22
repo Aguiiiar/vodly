@@ -3,13 +3,11 @@ package workers
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"time"
 
@@ -141,11 +139,14 @@ func (w *Worker) exportPath(id string, partial bool) string {
 	return filepath.Join(w.Dir, "exports", id+suffix)
 }
 
-func (w *Worker) progress(id string) func(int) {
+func (w *Worker) report(id string, p domain.JobProgress) {
+	if err := w.Store.Report(id, p); err != nil {
+		slog.Error("persist progress", "job_id", id, "error", err)
+	}
+}
+func (w *Worker) progress(id, stage, mode string) func(int) {
 	return func(p int) {
-		if _, err := w.Store.Exec("UPDATE jobs SET progress=? WHERE id=? AND status='running'", max(0, min(99, p)), id); err != nil {
-			slog.Error("persist progress", "job_id", id, "error", err)
-		}
+		w.report(id, domain.JobProgress{Stage: stage, PrepareMode: mode, Progress: p, ProgressKnown: true, ETA: -1})
 	}
 }
 
@@ -158,7 +159,7 @@ func (w *Worker) process(ctx context.Context, j domain.Job) (*domain.Video, erro
 		if err = domain.ValidateClip(j.Start, j.End, v.Duration); err != nil {
 			return nil, err
 		}
-		err = services.Export(ctx, filepath.Join(w.Dir, v.Path), w.exportPath(j.ID, true), j.Format, j.Start, j.End, w.progress(j.ID))
+		err = services.Export(ctx, filepath.Join(w.Dir, v.Path), w.exportPath(j.ID, true), j.Format, j.Start, j.End, w.progress(j.ID, "exporting", ""))
 		return nil, err
 	}
 	dir := filepath.Join(w.Dir, "media", j.ID)
@@ -173,30 +174,33 @@ func (w *Worker) process(ctx context.Context, j domain.Job) (*domain.Video, erro
 			return nil, err
 		}
 		source = s
-		cmd := services.Command(ctx, "yt-dlp", "--ignore-config", "--no-cache-dir", "--no-playlist", "--no-warnings", "--no-progress", "--socket-timeout", "20", "--retries", "2", "--max-filesize", "10G", "--match-filter", "!is_live & !is_upcoming", "-f", "bv*[height<=1080][ext=mp4]+ba[ext=m4a]/b[ext=mp4]", "--merge-output-format", "mp4", "--write-info-json", "-o", filepath.Join(dir, "source.%(ext)s"), "--", j.URL)
-		if err = cmd.Run(); err != nil {
-			return nil, fmt.Errorf("Não foi possível importar. Verifique yt-dlp, FFmpeg, sua conexão e se o vídeo é público e já foi encerrado.")
+		if err = services.Download(ctx, j.URL, dir, func(p domain.JobProgress) {
+			if p.Title != "" {
+				title = p.Title
+			}
+			w.report(j.ID, p)
+		}); err != nil {
+			return nil, err
 		}
 		path = filepath.Join(dir, "source.mp4")
-		infoPath := filepath.Join(dir, "source.info.json")
-		if b, err := os.ReadFile(infoPath); err == nil {
-			var info struct{ Title string }
-			if json.Unmarshal(b, &info) == nil && strings.TrimSpace(info.Title) != "" {
-				title = info.Title
-			}
-		}
-		os.Remove(infoPath)
 	}
-	duration, err := services.Probe(ctx, path)
+	w.report(j.ID, domain.JobProgress{Stage: "verifying", ETA: -1})
+	info, err := services.Inspect(ctx, path)
 	if err != nil {
 		return nil, err
 	}
+	duration := info.Duration
 	dest := filepath.Join(dir, "video.mp4")
-	// Normalize to H.264/AAC so uploaded MOV/MKV/WebM also play in the browser.
-	if err = services.Export(ctx, path, dest, "original", 0, duration, w.progress(j.ID)); err != nil {
+	mode := "converting"
+	if info.BrowserCompatible {
+		mode = "remuxing"
+	}
+	w.report(j.ID, domain.JobProgress{Stage: "preparing", PrepareMode: mode, ETA: -1})
+	if err = services.Prepare(ctx, path, dest, info, w.progress(j.ID, "preparing", mode)); err != nil {
 		os.Remove(dest)
 		return nil, err
 	}
+	w.report(j.ID, domain.JobProgress{Stage: "thumbnail", ETA: -1})
 	thumbctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	if err = services.Thumbnail(thumbctx, dest, filepath.Join(dir, "cover.jpg")); err != nil {
 		slog.Warn("thumbnail unavailable", "job_id", j.ID)

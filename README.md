@@ -15,7 +15,7 @@ Esta é a primeira versão executável. O aplicativo está disponível apenas em
 - Importação de vídeos públicos do YouTube e VODs da Twitch pelo yt-dlp, limitada a 1080p.
 - Preparação dos arquivos em H.264/AAC para reprodução no navegador.
 - Seleção de início e fim, reprodução do trecho e exportação MP4 no formato original, vertical 9:16 ou quadrado.
-- Fila persistente, progresso do FFmpeg, cancelamento de processos, nova tentativa e histórico de downloads.
+- Fila persistente com etapas, bytes, velocidade, previsão de término, cancelamento e retomada dos fragmentos disponíveis.
 - Trabalhos na fila continuam após reinício. Trabalhos interrompidos ficam identificados e podem ser reiniciados por ação explícita.
 - Logo Corte vetorial e interface neutra aprovada.
 
@@ -23,12 +23,16 @@ Kick, captura de lives, Media Chrome, timeline com formas de onda, legendas e in
 
 ## Executar
 
-Requisitos: Go 1.26.5 ou superior, FFmpeg e FFprobe no PATH. Para importar por link, também é necessário yt-dlp. A base não requer Node, bundler ou frontend separado.
+Requisitos: Go 1.26.5 ou superior, FFmpeg e FFprobe no PATH. Para importar por link, também é necessário yt-dlp. A base não requer Node, bundler ou frontend separado. As ferramentas em `.tools/ffmpeg` e `.tools/media/bin` têm prioridade dentro do aplicativo.
 
 ```sh
 make setup-media  # opcional: instala yt-dlp em .tools/media, ignorada pelo Git
 make dev
 ```
+
+Para manter os downloads em execução ao fechar o terminal, use `make start`; `make stop` encerra essa instância. Fechar a aba do navegador não cancela o download.
+
+Se suas ferramentas de mídia estiverem ausentes ou incompatíveis, `make setup-ffmpeg` instala um par FFmpeg/FFprobe fixado e verificado, apenas em `.tools/ffmpeg` (Linux x64).
 
 Abra **http://127.0.0.1:8787**. O comando `make dev` inclui as ferramentas locais no PATH. Para usar apenas seus programas já instalados, `go run ./cmd/vodly` também funciona.
 
@@ -36,7 +40,7 @@ Para gerar um binário com as telas e os assets embutidos:
 
 ```sh
 make build
-PATH="$PWD/.tools/media/bin:$PATH" ./bin/vodly
+./bin/vodly
 ```
 
 O banco e os vídeos ficam em `data/`. `VODLY_DATA` pode apontar para outra pasta; `VODLY_ADDR` pode mudar a porta, mantendo um endereço de loopback. Essas opções são variáveis de execução, sem necessidade de um arquivo `.env`. Somente uma instância pode usar a mesma pasta de dados.
@@ -60,7 +64,7 @@ Os testes cobrem validação de fontes e intervalos, proteção de origem e host
 
 O fluxo de arquivo local também foi conferido no navegador. Não foi concluída a validação de download de um vídeo público real de cada plataforma. Restrições de disponibilidade e mudanças dos serviços podem afetar o yt-dlp.
 
-O formato vertical/quadrado usa recorte central; ainda não há reenquadramento manual ou automático. As importações são normalizadas para compatibilidade com o navegador, o que consome CPU, tempo e espaço em disco. O progresso exibido acompanha essa preparação e as exportações; o download remoto não oferece percentual nesta etapa.
+O formato vertical/quadrado usa recorte central; ainda não há reenquadramento manual ou automático. Vídeos H.264/AAC compatíveis são reorganizados em MP4 sem recodificação; outros arquivos são convertidos. A tela separa consulta, download e preparação. Percentuais sem tamanho conhecido permanecem indeterminados; estimativas são identificadas. O teste de HLS baixa mídia real de um servidor local com yt-dlp, verifica métricas e prepara o MP4.
 
 ## Marca e documentação
 

@@ -16,7 +16,8 @@
 - [ ] Validar com vídeos públicos reais de YouTube e Twitch.
 - [ ] Adicionar Kick e validar sua disponibilidade no provedor.
 - [ ] Adicionar captura com Streamlink, com duração e cancelamento explícitos.
-- [ ] Escolha de qualidade e progresso do download remoto.
+- [x] Progresso real do download remoto e retomada de fragmentos.
+- [ ] Escolha de qualidade.
 - [ ] Integrar Media Chrome, filmstrip e waveform.
 - [ ] Salvar múltiplos cortes editáveis e ajustar enquadramento.
 - [ ] Exclusão de arquivos, paginação e limites de armazenamento.
