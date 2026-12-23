@@ -92,14 +92,21 @@ func Prepare(ctx context.Context, path, out string, info MediaInfo, progress fun
 func Thumbnail(ctx context.Context, path, out string) error {
 	return Command(ctx, "ffmpeg", "-nostdin", "-v", "error", "-y", "-protocol_whitelist", "file,pipe", "-i", path, "-frames:v", "1", "-vf", "scale=640:-2", out).Run()
 }
+
+// Crop in source pixels using the display aspect ratio, then encode square
+// pixels. Scaling the stored frame alone distorts anamorphic footage.
+func centerCrop(width, height int) string {
+	return fmt.Sprintf("crop='min(iw,ih*%[1]d/%[2]d/sar)':'min(ih,iw*sar*%[2]d/%[1]d)',scale=%[1]d:%[2]d,setsar=1", width, height)
+}
+
 func Export(ctx context.Context, path, out, format string, start, end float64, progress func(int)) error {
 	args := []string{"-nostdin", "-v", "error", "-y", "-ss", domain.Seconds(start), "-protocol_whitelist", "file,pipe", "-i", path, "-t", domain.Seconds(end - start), "-map", "0:v:0", "-map", "0:a?"}
 	filter := "scale=trunc(iw/2)*2:trunc(ih/2)*2"
 	switch format {
 	case "vertical":
-		filter = "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920"
+		filter = centerCrop(1080, 1920)
 	case "square":
-		filter = "scale=1080:1080:force_original_aspect_ratio=increase,crop=1080:1080"
+		filter = centerCrop(1080, 1080)
 	}
 	args = append(args, "-vf", filter, "-c:v", "libx264", "-preset", "fast", "-crf", "22", "-pix_fmt", "yuv420p", "-c:a", "aac", "-movflags", "+faststart", "-progress", "pipe:1", out)
 	return runFFmpeg(ctx, args, end-start, progress)
