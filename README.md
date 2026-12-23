@@ -4,7 +4,9 @@
 
 Estúdio local para importar vídeos, selecionar momentos e exportar cortes. Monólito em **Go + Chi + templ + HTMX**, com persistência SQLite e processamento por FFmpeg.
 
-Esta é a primeira versão executável. O aplicativo está disponível apenas em loopback e foi validado no Linux.
+[Baixar a v0.1.0 para Linux x86-64](https://github.com/Aguiiiar/vodly/releases/tag/v0.1.0) · [Ver a demonstração em MP4](https://github.com/Aguiiiar/vodly/releases/download/v0.1.0/vodly-demo.mp4) · [Contribuir](CONTRIBUTING.md)
+
+Na demonstração, importamos um VOD local de 12 segundos, selecionamos de 3 a 8 segundos e baixamos o corte em MP4.
 
 ![Biblioteca do Vodly](docs/design/library-preview.jpg)
 
@@ -21,7 +23,23 @@ Esta é a primeira versão executável. O aplicativo está disponível apenas em
 
 Kick, captura de lives, Media Chrome, timeline com formas de onda, legendas e integração de IA estão no [roadmap](docs/roadmap.md). A tela de análise descreve o recurso previsto e não executa chamadas a provedores.
 
-## Executar
+## Instalar a v0.1.0 no Linux x86-64
+
+Baixe `vodly-v0.1.0-linux-amd64.tar.gz` e `SHA256SUMS` na [release](https://github.com/Aguiiiar/vodly/releases/tag/v0.1.0). No Ubuntu ou Debian, abra o terminal na pasta dos downloads e execute
+
+```sh
+sudo apt install ffmpeg
+sha256sum --check --ignore-missing SHA256SUMS
+tar -xzf vodly-v0.1.0-linux-amd64.tar.gz
+cd vodly-v0.1.0-linux-amd64
+./vodly
+```
+
+Confira se a verificação do pacote retornou `OK` antes de extraí-lo. Abra [http://127.0.0.1:8787](http://127.0.0.1:8787) e mantenha o terminal aberto. Use Ctrl+C para encerrar. O pacote contém o executável e os avisos de licença. FFmpeg e FFprobe são externos. Para importar por link, instale também o yt-dlp no PATH.
+
+**Primeiro corte.** Em **Importar vídeo**, escolha um arquivo local e clique em **Enviar para a biblioteca**. Em **Processamentos**, abra o vídeo no editor. Ajuste o início e o fim em segundos, reproduza o trecho e clique em **Exportar corte**. Quando terminar, clique em **Baixar MP4**.
+
+## Executar a partir do código-fonte
 
 Requisitos: Go 1.26.5 ou superior, FFmpeg e FFprobe no PATH. Para importar por link, também é necessário yt-dlp. A base não requer Node, bundler ou frontend separado. As ferramentas em `.tools/ffmpeg` e `.tools/media/bin` têm prioridade dentro do aplicativo.
 
@@ -74,3 +92,11 @@ A marca foi vetorizada a partir do contorno aprovado, incluindo as letras do nom
 - [Roadmap](docs/roadmap.md)
 - [Decisões](docs/decisions.md)
 - [Mock aprovado](docs/design/conceitos/05-estudo-neutro.png)
+
+## Desenvolvimento público
+
+Acompanhe as [issues](https://github.com/Aguiiiar/vodly/issues) e o [histórico de versões](CHANGELOG.md). O [guia de contribuição](CONTRIBUTING.md) explica como testar e enviar um PR. Veja [como usamos o Codex](docs/codex.md) na correção de proporções de vídeo e como ele pode apoiar revisões, testes e legendas automáticas.
+
+## Licença
+
+A [licença MIT](LICENSE) cobre o código e a documentação textual originais do Vodly. A marca, os logotipos, as imagens e o vídeo de demonstração ficam fora dessa licença. Dependências mantêm seus próprios termos, incluindo o [HTMX](web/assets/js/HTMX-LICENSE.txt). O pacote de distribuição inclui os avisos dos componentes incorporados.

@@ -1,5 +1,11 @@
 # Roadmap
 
+## Acompanhamento público
+
+- [x] [Corrigir a proporção de vídeos anamórficos nos cortes 9:16 e 1:1](https://github.com/Aguiiiar/vodly/issues/1).
+- [ ] [Diagnosticar encoders ausentes no FFmpeg](https://github.com/Aguiiiar/vodly/issues/2).
+- [ ] [Gerar e revisar legendas automáticas por corte, com saída SRT](https://github.com/Aguiiiar/vodly/issues/3).
+
 ## Entrega inicial
 
 - [x] Base nova em Go, Chi, templ e HTMX.
